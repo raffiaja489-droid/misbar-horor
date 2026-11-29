@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MISBAR: Sekolah Angker</title>
+<style>
+:root{--gold:#ffd36a;--panel:rgba(8,12,19,.86);--line:rgba(255,255,255,.16)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05080d;color:#f4f2eb;font-family:system-ui,Segoe UI,sans-serif;touch-action:none}
+#game{display:block;width:100vw;height:100vh;background:#070b11}
+#hud{position:fixed;inset:0;pointer-events:none}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 13px;backdrop-filter:blur(8px);box-shadow:0 8px 28px #0008}
+#brand{position:absolute;top:14px;left:14px;font-weight:900;letter-spacing:.09em;font-size:14px}
+#stats{position:absolute;top:14px;right:14px;text-align:right;font-size:12px;line-height:1.65}
+#objective{position:absolute;left:50%;top:14px;transform:translateX(-50%);font-size:13px;text-align:center;max-width:min(55vw,440px)}
+#hint{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);font-size:13px;text-align:center;min-width:210px}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:18px;color:#fff9;text-shadow:0 0 8px #fff}
+#menu{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at center,#17202b 0,#05080d 70%);z-index:5;padding:20px}
+.card{width:min(540px,94vw);padding:28px;background:#0b111beF;border:1px solid #ffffff24;border-radius:22px;box-shadow:0 20px 80px #000b}
+h1{margin:0 0 6px;font-size:clamp(28px,7vw,48px);line-height:1;color:var(--gold);letter-spacing:.04em}
+.sub{color:#b8c1cb;margin:0 0 20px}
+button{border:0;border-radius:12px;padding:13px 18px;background:var(--gold);color:#17130a;font-weight:800;font-size:15px;cursor:pointer}
+button.secondary{background:#253244;color:#fff}
+.controls{color:#c4ccd6;font-size:13px;line-height:1.7;margin:18px 0}
+#mobile{position:fixed;inset:auto 0 16px;display:none;justify-content:space-between;align-items:end;padding:0 18px;pointer-events:none}
+.pad{display:grid;grid-template-columns:48px 48px 48px;grid-template-rows:48px 48px 48px;gap:5px;pointer-events:auto}
+.pad button,.act button{background:#111c2bd9;color:#fff;border:1px solid #ffffff35;border-radius:12px;padding:0;font-size:18px;min-width:48px;min-height:48px;touch-action:none}
+.pad .up{grid-column:2}.pad .left{grid-column:1;grid-row:2}.pad .down{grid-column:2;grid-row:2}.pad .right{grid-column:3;grid-row:2}
+.act{display:flex;flex-direction:column;gap:8px;pointer-events:auto}.act button{font-size:12px;padding:0 12px}
+#toast{position:fixed;top:78px;left:50%;transform:translateX(-50%);padding:10px 15px;background:#101925ed;border:1px solid #ffffff25;border-radius:12px;opacity:0;transition:opacity .2s;pointer-events:none;font-size:13px;text-align:center;max-width:85vw}
+@media (pointer:coarse){#mobile{display:flex}#hint{bottom:190px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div id="brand" class="panel">MISBAR <span style="color:var(--gold)">/ SEKOLAH ANGKER</span></div>
+ <div id="objective" class="panel">MISI: Cari kunci ruang guru, lalu temukan pintu keluar.</div>
+ <div id="stats" class="panel">🔑 Kunci: <b id="keyState">Belum</b><br>🔦 Senter: <b id="lightState">ON</b><br>Waktu: <b id="clock">00:00</b></div>
+ <div id="cross">+</div><div id="hint" class="panel">WASD untuk bergerak · Mouse untuk melihat</div>
+</div>
+<div id="toast"></div>
+<div id="mobile">
+ <div class="pad">
+  <button class="up" data-move="forward">▲</button><button class="left" data-move="left">◀</button>
+  <button class="down" data-move="back">▼</button><button class="right" data-move="right">▶</button>
+ </div>
+ <div class="act"><button id="lookL">↶ LIHAT</button><button id="lookR">LIHAT ↷</button><button id="useBtn">INTERAKSI</button><button id="flashBtn">SENTER</button></div>
+</div>
+<div id="menu">
+ <div class="card">
+  <div style="font-size:12px;letter-spacing:.22em;color:#9daab9;margin-bottom:12px">GAME HORROR • 3D STYLE</div>
+  <h1>MISBAR:<br>SEKOLAH ANGKER</h1>
+  <p class="sub">Sekolah sudah kosong. UMI dan ABI masih berkeliaran di lorong.</p>
+  <p style="color:#e1e5ea;line-height:1.6">Jelajahi lorong, cari kunci, lalu kabur sebelum UMI dan ABI menangkapmu.</p>
+  <div class="controls"><b>PC:</b> WASD bergerak · Mouse melihat · E interaksi · F senter · Shift berlari<br><b>HP:</b> Gunakan tombol arah, atau geser area permainan untuk melihat ke sekeliling. Tombol interaksi untuk mengambil kunci dan membuka pintu.</div>
+  <button id="startBtn" style="width:100%">MULAI BERMAIN</button>
+  <p style="color:#788594;font-size:11px;margin:14px 0 0">Game fiksi bergaya horror, tanpa adegan grafis.</p>
+ </div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W=innerWidth,H=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
+function resize(){W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const map=[
+"111111111111111111",
+"100000000100000001",
+"101110000100111101",
+"100010000000100001",
+"100010111110100101",
+"100000100000000101",
+"111000100111100101",
+"100000000100000001",
+"101111000100111101",
+"100001000000100001",
+"100001111110100001",
+"100000000000000001",
+"111111111111111111"
+];
+const MW=map[0].length,MH=map.length;
+const walls=(x,y)=>{let a=Math.floor(x),b=Math.floor(y);return a<0||b<0||a>=MW||b>=MH||map[b][a]==='1'};
+let player={x:2.5,y:1.5,a:0},lookPitch=0,dragLook=null,key={x:15.4,y:10.4,taken:false},exit={x:16.3,y:1.5};
+let ghost={x:9.5,y:9.5,active:false,name:'UMI',type:'umi'}, ghost2={x:14.5,y:6.5,active:false,name:'ABI',type:'abi'};let started=false,won=false,lost=false,flash=true,elapsed=0,last=0,toastTimer=0;
+const keys={},touch={forward:false,back:false,left:false,right:false};
+const $=id=>document.getElementById(id);
+function toast(s){$('toast').textContent=s;$('toast').style.opacity=1;toastTimer=2.2}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function move(dx,dy){if(!walls(player.x+dx,player.y))player.x+=dx;if(!walls(player.x,player.y+dy))player.y+=dy}
+function interact(){
+ if(!key.taken&&dist(player,key)<1.05){key.taken=true;ghost.active=true;$('keyState').textContent='Ditemukan';ghost2.active=true;toast('Kunci ditemukan... UMI dan ABI mulai mengikutimu!');return}
+ if(key.taken&&dist(player,exit)<1.15){won=true;endScreen(true);return}
+ if(!key.taken&&dist(player,exit)<1.15)toast('Pintunya terkunci. Cari kunci di area kelas.');
+}
+function endScreen(win){
+ const m=document.createElement('div');m.id='end';m.style.cssText='position:fixed;inset:0;display:grid;place-items:center;background:#03060beF;z-index:8;padding:20px;text-align:center';
+ m.innerHTML=`<div class="card"><div style="font-size:42px">${win?'🌅':'🌫️'}</div><h1>${win?'BERHASIL KELUAR!':'UMI & ABI MENEMUKANMU'}</h1><p style="color:#c4ccd6">${win?'Kamu berhasil menemukan kunci dan keluar dari sekolah angker.':'UMI dan ABI berhasil mendekat. Coba lagi dan tetap waspada.'}</p><button id="again" style="width:100%">MAIN LAGI</button></div>`;document.body.appendChild(m);$('again').onclick=()=>location.reload();
+}
+function cast(angle){
+ let sin=Math.sin(angle),cos=Math.cos(angle),d=0;
+ while(d<18){d+=.025;if(walls(player.x+cos*d,player.y+sin*d))break}
+ return d;
+}
+function render(){
+ const horizon=Math.max(H*.30,Math.min(H*.66,H*.48+lookPitch));
+ let sky=ctx.createLinearGradient(0,0,0,horizon);sky.addColorStop(0,'#03060c');sky.addColorStop(1,'#202b35');ctx.fillStyle=sky;ctx.fillRect(0,0,W,horizon);
+ let floor=ctx.createLinearGradient(0,horizon,0,H);floor.addColorStop(0,'#25282a');floor.addColorStop(1,'#080a0d');ctx.fillStyle=floor;ctx.fillRect(0,horizon,W,H-horizon);
+ const fov=Math.PI/2.9,cols=Math.ceil(W/2),zbuf=[];
+ for(let i=0;i<cols;i++){
+  let ray=player.a-fov/2+(i/cols)*fov,d=cast(ray),correct=d*Math.cos(ray-player.a);zbuf[i]=correct;
+  let wallH=Math.min(H*1.6,H*.82/(correct+.12)),top=horizon-wallH/2;
+  let shade=Math.max(18,145-correct*15);if(!flash)shade*=.42;
+  let stripe=(Math.floor((player.x+Math.cos(ray)*d)*2)%2===0)?1:.82;
+  ctx.fillStyle=`rgb(${shade*.72*stripe},${shade*.83*stripe},${shade*stripe})`;ctx.fillRect(i*2,top,2,wallH);
+  if(wallH>20){ctx.fillStyle=`rgba(0,0,0,${Math.min(.5,correct/18)})`;ctx.fillRect(i*2,top,2,wallH)}
+  if(Math.floor(i/80)%4===0&&wallH>H*.2){ctx.fillStyle='rgba(220,220,180,.10)';ctx.fillRect(i*2,top+wallH*.22,2,Math.max(1,wallH*.025))}
+ }
+ // sprites projected with wall occlusion
+ let sprites=[];
+ if(!key.taken)sprites.push({x:key.x,y:key.y,type:'key'});
+ sprites.push({x:exit.x,y:exit.y,type:'exit'});
+ if(ghost.active)sprites.push({x:ghost.x,y:ghost.y,type:'ghost'});
+ sprites.sort((a,b)=>dist(b,player)-dist(a,player));
+ for(const s of sprites){
+  let dx=s.x-player.x,dy=s.y-player.y,dd=Math.hypot(dx,dy),ang=Math.atan2(dy,dx)-player.a;
+  while(ang>Math.PI)ang-=Math.PI*2;while(ang<-Math.PI)ang+=Math.PI*2;
+  if(Math.abs(ang)>fov*.65||dd<.15)continue;
+  let sx=(.5+ang/fov)*W,sz=Math.min(H*.9,H*.65/(dd+.2)),sy=horizon;
+  let zi=Math.max(0,Math.min(cols-1,Math.floor(sx/2)));
+  if(dd*Math.cos(ang)>zbuf[zi]+.2)continue;
+  if(s.type==='key'){
+   ctx.save();ctx.translate(sx,sy);ctx.scale(sz/90,sz/90);ctx.fillStyle='#ffd36a';ctx.shadowColor='#ffd36a';ctx.shadowBlur=18;ctx.beginPath();ctx.arc(0,0,12,0,Math.PI*2);ctx.fill();ctx.fillRect(8,-4,32,8);ctx.fillRect(30,0,6,12);ctx.restore();
+  }else if(s.type==='exit'){
+   ctx.fillStyle='#080e15';ctx.fillRect(sx-sz*.22,sy-sz*.62,sz*.44,sz*.85);ctx.strokeStyle='#b1a17b';ctx.lineWidth=4;ctx.strokeRect(sx-sz*.22,sy-sz*.62,sz*.44,sz*.85);ctx.fillStyle='#e8c878';ctx.fillRect(sx+sz*.12,sy,5,5);
+  }else{
+   ctx.save();ctx.translate(sx,sy);
+   ctx.shadowBlur=22;ctx.shadowColor=s.type==='umi'?'#a8d9ff':'#d6b5ff';
+   ctx.fillStyle=s.type==='umi'?'rgba(5,12,20,.98)':'rgba(13,7,19,.98)';
+   if(s.type==='umi'){
+    ctx.beginPath();ctx.ellipse(0,-sz*.30,sz*.19,sz*.30,0,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.moveTo(-sz*.17,-sz*.12);ctx.quadraticCurveTo(-sz*.36,sz*.10,-sz*.25,sz*.48);ctx.lineTo(sz*.25,sz*.48);ctx.quadraticCurveTo(sz*.36,sz*.10,sz*.17,-sz*.12);ctx.fill();
+    ctx.fillStyle='#d9efff';ctx.shadowColor='#b9e5ff';ctx.shadowBlur=15;
+    ctx.fillRect(-sz*.09,-sz*.34,sz*.055,sz*.025);ctx.fillRect(sz*.035,-sz*.34,sz*.055,sz*.025);
+   }else{
+    ctx.beginPath();ctx.ellipse(0,-sz*.29,sz*.22,sz*.27,0,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.moveTo(-sz*.18,-sz*.10);ctx.lineTo(-sz*.30,sz*.42);ctx.lineTo(sz*.30,sz*.42);ctx.lineTo(sz*.18,-sz*.10);ctx.fill();
+    ctx.fillStyle='#f0d8ff';ctx.shadowColor='#d6b5ff';ctx.shadowBlur=17;
+    ctx.fillRect(-sz*.10,-sz*.32,sz*.06,sz*.03);ctx.fillRect(sz*.04,-sz*.32,sz*.06,sz*.03);
+   }
+   ctx.shadowBlur=0;ctx.fillStyle='#fff';ctx.font=`bold ${Math.max(10,sz*.09)}px system-ui`;ctx.textAlign='center';ctx.fillText(s.type==='umi'?'UMI':'ABI',0,-sz*.70);
+   ctx.restore();
+  }
+ }
+ // vignette + flashlight cone
+ let vg=ctx.createRadialGradient(W/2,H*.48,Math.min(W,H)*.08,W/2,H*.48,Math.max(W,H)*.72);vg.addColorStop(0,flash?'rgba(0,0,0,0)':'rgba(0,0,0,.62)');vg.addColorStop(1,'rgba(0,0,0,.88)');ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+ if(flash){let g=ctx.createRadialGradient(W/2,H*.48,10,W/2,H*.48,Math.min(W,H)*.48);g.addColorStop(0,'rgba(220,230,255,.08)');g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
+ // subtle grain
+}
+function update(dt){
+ elapsed+=dt;$('clock').textContent=String(Math.floor(elapsed/60)).padStart(2,'0')+':'+String(Math.floor(elapsed%60)).padStart(2,'0');
+ let turn=(keys.ArrowLeft||keys.KeyQ?-1:0)+(keys.ArrowRight||keys.KeyE?1:0);
+ turn+=(touch.turn||0);player.a+=turn*dt*2.1;
+ let f=(keys.KeyW||keys.ArrowUp||touch.forward?1:0)-(keys.KeyS||keys.ArrowDown||touch.back?1:0);
+ let side=(keys.KeyD||touch.right?1:0)-(keys.KeyA||touch.left?1:0);
+ let speed=(keys.ShiftLeft||keys.ShiftRight?2.6:1.8)*dt;
+ if(f||side){let len=Math.hypot(f,side);f/=len;side/=len;move((Math.cos(player.a)*f+Math.cos(player.a+Math.PI/2)*side)*speed,(Math.sin(player.a)*f+Math.sin(player.a+Math.PI/2)*side)*speed)}
+ if(ghost.active&&!won&&!lost){
+  for(const gh of [ghost,ghost2]){
+   let d=dist(player,gh);if(d>0.65){let sp=(gh===ghost?.31:.27)*dt;let dx=(player.x-gh.x)/d*sp,dy=(player.y-gh.y)/d*sp;if(!walls(gh.x+dx,gh.y))gh.x+=dx;if(!walls(gh.x,gh.y+dy))gh.y+=dy}
+   if(d<.72){lost=true;endScreen(false)}
+  }
+ }
+ $('lightState').textContent=flash?'ON':'OFF';
+ let nearKey=!key.taken&&dist(player,key)<1.15,nearExit=dist(player,exit)<1.25;
+ $('hint').textContent=nearKey?'Tekan E / INTERAKSI untuk mengambil kunci':nearExit?(key.taken?'Tekan E / INTERAKSI untuk membuka pintu':'Pintu terkunci — cari kunci'):ghost.active?'UMI dan ABI sedang memburumu!':'Jelajahi sekolah dan cari kunci. Geser layar untuk melihat.';
+ if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').style.opacity=0}
+}
+function loop(t){if(!started)return;let dt=Math.min(.04,(t-last)/1000||0);last=t;if(!won&&!lost)update(dt);render();requestAnimationFrame(loop)}
+$('startBtn').onclick=()=>{$('menu').style.display='none';started=true;last=performance.now();if(matchMedia('(pointer:fine)').matches)canvas.requestPointerLock?.();requestAnimationFrame(loop)};
+document.addEventListener('keydown',e=>{keys[e.code]=true;if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyE')interact();if(e.code==='KeyF'){flash=!flash;toast('Senter '+(flash?'dinyalakan':'dimatikan'))}});
+document.addEventListener('keyup',e=>keys[e.code]=false);
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas)player.a+=e.movementX*.0025});
+// Kontrol sentuh: geser area permainan untuk memutar dan mengatur pandangan.
+canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&started){dragLook={x:e.clientX,y:e.clientY};}});
+canvas.addEventListener('pointermove',e=>{if(e.pointerType==='touch'&&dragLook&&started){const dx=e.clientX-dragLook.x,dy=e.clientY-dragLook.y;player.a+=dx*.008;lookPitch=Math.max(-H*.16,Math.min(H*.16,lookPitch+dy*.65));dragLook={x:e.clientX,y:e.clientY};}});
+function stopTouchLook(){dragLook=null}
+canvas.addEventListener('pointerup',stopTouchLook);canvas.addEventListener('pointercancel',stopTouchLook);
+canvas.addEventListener('click',()=>{if(started&&matchMedia('(pointer:fine)').matches)canvas.requestPointerLock?.()});
+function bindHold(el,fn){el.addEventListener('pointerdown',e=>{e.preventDefault();fn(true)});['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,e=>{e.preventDefault();fn(false)}))}
+document.querySelectorAll('[data-move]').forEach(b=>bindHold(b,v=>touch[b.dataset.move]=v));
+bindHold($('lookL'),v=>touch.turn=v?-1:0);bindHold($('lookR'),v=>touch.turn=v?1:0);
+$('useBtn').onclick=interact;$('flashBtn').onclick=()=>{flash=!flash;toast('Senter '+(flash?'ON':'OFF'))};
+})();
+</script>
+</body>
+</html>
